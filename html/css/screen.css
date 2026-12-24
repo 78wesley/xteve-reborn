@@ -101,6 +101,58 @@ nav p {
   border-radius: var(--radius-sm);
 }
 
+/* One line: buttons, filters, counter, search. Wraps when it does not fit. */
+.mappingToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+}
+
+.mappingToolbar input[type=button] {
+  margin: 0px;
+  padding: 10px 20px;
+}
+
+/* The wrappers only group elements; their children are the flex items. */
+#mapping-filters, #mapping-filter-selects {
+  display: contents;
+}
+
+/* Starts narrow and grows, so a long option does not push the line over. */
+.mappingToolbar select {
+  flex: 1 1 115px;
+  width: auto;
+  min-width: 0px;
+  max-width: 220px;
+  margin: 0px;
+  text-overflow: ellipsis;
+}
+
+.mappingToolbar select.filterOn {
+  border-color: var(--accent);
+}
+
+#mapping-filter-count, #mapping-filter-reset {
+  color: var(--text-muted);
+  font-size: 13px;
+  margin: 0px;
+  white-space: nowrap;
+}
+
+#mapping-filter-reset {
+  color: var(--accent);
+}
+
+#content-interaction.mappingToolbar .search {
+  float: none;
+  flex: 0 1 180px;
+  min-width: 120px;
+  box-sizing: border-box;
+  margin: 0px 0px 0px auto;
+}
+
 #myStreams {
   position: fixed;
   bottom: 0px;
@@ -566,6 +618,7 @@ tbody {
   width: 100%;
   z-index: 100;
   height: 100%;
+  overflow-y: auto;
 }
 
 #mapping-detail, #user-detail, #file-detail, #popup-custom {

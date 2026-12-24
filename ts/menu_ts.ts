@@ -672,6 +672,7 @@ class ShowContent extends Content {
 
       case "mapping":
         showElement("loading", true)
+        interaction.className = "mappingToolbar"
         var input = this.createInput("button", menuKey, "{{.button.save}}")
         input.setAttribute("onclick", 'javascript: savePopupData("mapping", "", "")')
         interaction.appendChild(input)
@@ -679,6 +680,32 @@ class ShowContent extends Content {
         var input = this.createInput("button", menuKey, "{{.button.bulkEdit}}")
         input.setAttribute("onclick", 'javascript: bulkEdit()')
         interaction.appendChild(input)
+
+        var filters = document.createElement("DIV")
+        filters.id = "mapping-filters"
+        interaction.appendChild(filters)
+
+        // Filled by searchInMapping
+        var selects = document.createElement("SPAN")
+        selects.id = "mapping-filter-selects"
+        filters.appendChild(selects)
+
+        var count = document.createElement("SPAN")
+        count.id = "mapping-filter-count"
+        count.setAttribute("role", "status")
+        count.title = "{{.mapping.filters.shown}}"
+        filters.appendChild(count)
+
+        var reset = document.createElement("SPAN")
+        reset.id = "mapping-filter-reset"
+        reset.className = "stat-action"
+        reset.tabIndex = 0
+        reset.style.display = "none"
+        reset.setAttribute("role", "button")
+        reset.setAttribute("onclick", "javascript: resetMappingFilter()")
+        reset.setAttribute("onkeydown", "javascript: if (event.key == 'Enter' || event.key == ' ') { event.preventDefault(); resetMappingFilter() }")
+        reset.textContent = "{{.mapping.filters.reset}}"
+        filters.appendChild(reset)
 
         var input = this.createInput("search", "search", "")
         input.setAttribute("id", "searchMapping")
@@ -839,6 +866,7 @@ class ShowContent extends Content {
     switch (menuKey) {
       case "mapping":
         sortTable(1)
+        searchInMapping()
         break;
 
       case "filter":
@@ -2232,9 +2260,6 @@ function donePopupData(dataType:string, idsStr:string) {
         
       }
 
-      createSearchObj()
-      searchInMapping()
-
     }
 
     if (input["x-active"] == false) {
@@ -2248,6 +2273,9 @@ function donePopupData(dataType:string, idsStr:string) {
     
 
   });
+
+  createSearchObj()
+  searchInMapping()
 
   showElement("popup", false);
 

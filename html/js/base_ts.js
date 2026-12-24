@@ -392,20 +392,189 @@ function createSearchObj() {
     });
     return;
 }
+// Dropdowns above the mapping table. "" shows everything. The table is rebuilt
+// on every save, so the choice lives here, and in the browser across reloads.
+var MAPPING_FILTER_KEY = "xteve.mappingFilter";
+var MAPPING_FILTER = loadMappingFilter();
+function loadMappingFilter() {
+    var filter = { "status": "", "group": "", "playlist": "", "guide": "" };
+    try {
+        var saved = JSON.parse(localStorage.getItem(MAPPING_FILTER_KEY));
+        getObjKeys(filter).forEach(function (key) {
+            if (saved != null && typeof saved[key] == "string") {
+                filter[key] = saved[key];
+            }
+        });
+    }
+    catch (e) {
+        // Storage blocked or unreadable: start with everything shown.
+    }
+    return filter;
+}
+function setMappingFilter(key, value) {
+    MAPPING_FILTER[key] = value;
+    saveMappingFilter();
+    searchInMapping();
+    return;
+}
+function resetMappingFilter() {
+    getObjKeys(MAPPING_FILTER).forEach(function (key) {
+        MAPPING_FILTER[key] = "";
+    });
+    document.getElementById("searchMapping").value = "";
+    saveMappingFilter();
+    searchInMapping();
+    return;
+}
+function saveMappingFilter() {
+    try {
+        localStorage.setItem(MAPPING_FILTER_KEY, JSON.stringify(MAPPING_FILTER));
+    }
+    catch (e) {
+        // Not remembered after a reload, but still applied.
+    }
+    return;
+}
+// The values a channel has for each dropdown.
+function getMappingFilterValues(channel, guideUse) {
+    var status = [channel["x-active"] == true ? "active" : "inactive"];
+    if (channel["x-active"] == true && guideUse[getGuideChannel(channel)] > 1) {
+        status.push("duplicate");
+    }
+    return {
+        "status": status,
+        "group": [channel["x-group-title"]],
+        "playlist": [channel["_file.m3u.id"]],
+        "guide": [hasGuide(channel) ? channel["x-xmltv-file"] : "-"]
+    };
+}
+function hasGuide(channel) {
+    return !!channel["x-xmltv-file"] && channel["x-xmltv-file"] != "-" && !!channel["x-mapping"] && channel["x-mapping"] != "-";
+}
+// Identifies the guide channel, or "" if there is none. Dummy guides are
+// shared on purpose and never make two channels duplicates.
+function getGuideChannel(channel) {
+    if (hasGuide(channel) == false || channel["x-xmltv-file"] == "xTeVe Dummy") {
+        return "";
+    }
+    return channel["x-xmltv-file"] + "|" + channel["x-mapping"];
+}
+function createMappingFilterSelect(key, title, options) {
+    var select = document.createElement("SELECT");
+    select.id = "mapping-filter-" + key;
+    select.setAttribute("aria-label", title);
+    select.title = title;
+    select.setAttribute("onchange", "javascript: setMappingFilter('" + key + "', this.value)");
+    options.forEach(function (item) {
+        var option = document.createElement("OPTION");
+        option.value = item["value"];
+        // textContent: group titles come from the provider
+        option.textContent = item["text"];
+        select.appendChild(option);
+    });
+    select.value = MAPPING_FILTER[key];
+    if (MAPPING_FILTER[key] != "") {
+        select.className = "filterOn";
+    }
+    return select;
+}
+// Applies the dropdowns and the search field to the mapping table. Hidden rows
+// get display "none", which also keeps them out of bulk edit.
 function searchInMapping() {
-    var searchValue = document.getElementById("searchMapping").value;
-    var trs = document.getElementById("content_table").getElementsByTagName("TR");
-    for (var i = 1; i < trs.length; ++i) {
-        var id = trs[i].getAttribute("id");
-        var element = SEARCH_MAPPING[id];
-        switch (element.toLowerCase().includes(searchValue.toLowerCase())) {
-            case true:
-                document.getElementById(id).style.display = "";
-                break;
-            case false:
-                document.getElementById(id).style.display = "none";
-                break;
+    var data = SERVER["xepg"]["epgMapping"];
+    var ids = getObjKeys(data);
+    var wrapper = document.getElementById("mapping-filters");
+    if (ids.length == 0 || !wrapper) {
+        return;
+    }
+    var guideUse = new Object();
+    ids.forEach(function (id) {
+        var guide = getGuideChannel(data[id]);
+        if (guide != "" && data[id]["x-active"] == true) {
+            guideUse[guide] = (guideUse[guide] || 0) + 1;
         }
+    });
+    var keys = getObjKeys(MAPPING_FILTER);
+    var values = new Object();
+    var known = { "status": { "active": true, "inactive": true, "duplicate": true }, "group": {}, "playlist": {}, "guide": { "-": true } };
+    ids.forEach(function (id) {
+        values[id] = getMappingFilterValues(data[id], guideUse);
+        keys.forEach(function (key) {
+            values[id][key].forEach(function (value) { known[key][value] = true; });
+        });
+    });
+    // A remembered group, playlist or guide that is gone would hide every row.
+    keys.forEach(function (key) {
+        if (MAPPING_FILTER[key] != "" && known[key].hasOwnProperty(MAPPING_FILTER[key]) == false) {
+            MAPPING_FILTER[key] = "";
+        }
+    });
+    // Each dropdown counts the channels the other dropdowns leave over.
+    var counts = { "status": {}, "group": {}, "playlist": {}, "guide": {} };
+    var visible = new Object();
+    ids.forEach(function (id) {
+        var failed = keys.filter(function (key) { return MAPPING_FILTER[key] != "" && values[id][key].indexOf(MAPPING_FILTER[key]) == -1; });
+        visible[id] = (failed.length == 0);
+        keys.forEach(function (key) {
+            if (failed.length == 0 || (failed.length == 1 && failed[0] == key)) {
+                values[id][key].forEach(function (value) {
+                    counts[key][value] = (counts[key][value] || 0) + 1;
+                });
+            }
+        });
+    });
+    var search = document.getElementById("searchMapping");
+    var searchValue = search.value.toLowerCase();
+    var trs = document.getElementById("content_table").getElementsByTagName("TR");
+    var shown = 0;
+    for (var i = 1; i < trs.length; i++) {
+        var row = trs[i];
+        if (visible[row.id] == true && SEARCH_MAPPING[row.id].toLowerCase().indexOf(searchValue) != -1) {
+            row.style.display = "";
+            shown++;
+        }
+        else {
+            row.style.display = "none";
+        }
+    }
+    // Options: fixed ones always, the others only if they still lead somewhere.
+    var option = function (key, value, text) {
+        return { "value": value, "text": text + " (" + (counts[key][value] || 0) + ")" };
+    };
+    var listed = function (key, name) {
+        return getObjKeys(known[key])
+            .filter(function (value) { return value != "-" && (counts[key][value] > 0 || value == MAPPING_FILTER[key]); })
+            .map(function (value) { return option(key, value, name(value) || value); })
+            .sort(function (a, b) { return a["text"].localeCompare(b["text"]); });
+    };
+    var selects = [
+        createMappingFilterSelect("status", "{{.mapping.filters.status.title}}", [
+            { "value": "", "text": "{{.mapping.filters.status.all}}" },
+            option("status", "active", "{{.mapping.filters.status.active}}"),
+            option("status", "inactive", "{{.mapping.filters.status.inactive}}"),
+            option("status", "duplicate", "{{.mapping.filters.status.duplicate}}")
+        ]),
+        createMappingFilterSelect("group", "{{.mapping.filters.group.title}}", [{ "value": "", "text": "{{.mapping.filters.group.all}}" }].concat(listed("group", function (value) { return value; }))),
+        createMappingFilterSelect("guide", "{{.mapping.filters.guide.title}}", [{ "value": "", "text": "{{.mapping.filters.guide.all}}" }]
+            .concat(listed("guide", function (value) { return getValueFromProviderFile(value, "xmltv", "name"); }))
+            .concat([option("guide", "-", "{{.mapping.filters.guide.none}}")]))
+    ];
+    if (getObjKeys(known["playlist"]).length > 1) {
+        selects.push(createMappingFilterSelect("playlist", "{{.mapping.filters.playlist.title}}", [{ "value": "", "text": "{{.mapping.filters.playlist.all}}" }].concat(listed("playlist", function (value) { return getValueFromProviderFile(value, "m3u", "name"); }))));
+    }
+    // Rebuilding the dropdowns must not drop keyboard focus.
+    var focused = document.activeElement ? document.activeElement.id : "";
+    var filterOn = searchValue != "" || keys.some(function (key) { return MAPPING_FILTER[key] != ""; });
+    var selectBox = document.getElementById("mapping-filter-selects");
+    selectBox.innerHTML = "";
+    selects.forEach(function (select) { selectBox.appendChild(select); });
+    document.getElementById("mapping-filter-count").textContent = shown + " / " + ids.length;
+    document.getElementById("mapping-filter-reset").style.display = filterOn ? "" : "none";
+    if (focused == "mapping-filter-reset" && filterOn == false) {
+        focused = "mapping-filter-status";
+    }
+    if (focused.indexOf("mapping-filter-") == 0) {
+        document.getElementById(focused).focus();
     }
     return;
 }

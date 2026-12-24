@@ -238,6 +238,35 @@
       "xmltvFile": "XMLTV File",
       "xmltvID": "XMLTV ID"
     },
+    "filters":
+    {
+      "status":
+      {
+        "title": "Filter by status",
+        "all": "All channels",
+        "active": "Active",
+        "inactive": "Inactive",
+        "duplicate": "Active, same guide channel"
+      },
+      "group":
+      {
+        "title": "Filter by group",
+        "all": "All groups"
+      },
+      "playlist":
+      {
+        "title": "Filter by playlist",
+        "all": "All playlists"
+      },
+      "guide":
+      {
+        "title": "Filter by guide",
+        "all": "Any guide",
+        "none": "No guide"
+      },
+      "shown": "Channels shown",
+      "reset": "Show all"
+    },
     "active":
     {
       "title": "Active",

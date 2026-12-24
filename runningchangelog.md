@@ -14,6 +14,28 @@ being worked on), and say plainly what has *not* been verified yet.
 
 ## Unreleased
 
+### Filters in the mapping table
+
+- The Mapping page has dropdowns for **status** (active, inactive, active channels that share a guide
+  channel), **group**, **guide** (each XMLTV file, xTeVe Dummy, no guide) and, with more than one playlist,
+  **playlist**. They combine with each other and with the search field. Each option shows how many channels
+  the other dropdowns leave, and a counter shows the total, with a **Show all** link to reset.
+  They share one line with Save, Bulk Edit and the search field from 1280 px window width (1400 px with the
+  playlist dropdown), and wrap below that.
+- The choice is kept across saves and, in the browser's `localStorage`, across reloads. The default shows
+  everything, so newly imported channels are not hidden. A remembered group, playlist or guide that no
+  longer exists is dropped.
+- `searchInMapping` (`ts/base_ts.ts`) applies dropdowns and search together. Rows are hidden with
+  `display: none` as before, so bulk edit still only touches visible rows. The popup's **Done** rebuilt the
+  search index and re-ran the search once per changed field per channel; it now does so once.
+- **Popup did not scroll:** on windows lower than about 965 px, the mapping popup's **Done** button was off
+  screen and could not be reached. `#popup` now scrolls.
+- Verified in headless Chromium on a copy of a 490-channel lineup: every dropdown and combinations of them,
+  search, reset by mouse and keyboard, bulk edit on a filtered group (61 changed, others untouched), save,
+  reload, a stale and a corrupt stored filter, a group title containing markup, and the popup at 850 px
+  height. Filtering 20,000 channels takes about 50 ms. `vet`, `gofmt` and `go test ./...` pass.
+- Not verified: Firefox and Safari, and screen-reader behaviour.
+
 ### Web UI logged out after about 10 seconds with "Session has expired"
 
 With web authentication on, the first log poll after a login ended the session.
