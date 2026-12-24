@@ -131,7 +131,7 @@ class Server {
       console.log(response);
 
       if (response.hasOwnProperty("token")) {
-        document.cookie = "Token=" + response["token"]
+        setTokenCookie(response["token"])
       }
 
       if (response["status"] == false) {
@@ -209,5 +209,19 @@ class Server {
 function getCookie(name) {
   var value = "; " + document.cookie;
   var parts = value.split("; " + name + "=");
-  if (parts.length == 2) return parts.pop().split(";").shift();
+  // The last match, not the only one: the browser lists the cookie with the
+  // longest path first, so the server's Path=/ cookie is always last.
+  if (parts.length >= 2) return parts.pop().split(";").shift();
+}
+
+// The path must match the server's cookie (SetCookieToken, Path=/). Without
+// one the browser files it under /web, next to the server's cookie instead of
+// replacing it, and the two then disagree about the current token.
+function setTokenCookie(token:string) {
+  removeTokenCookie("/web")
+  document.cookie = "Token=" + token + "; path=/; SameSite=Lax"
+}
+
+function removeTokenCookie(path:string) {
+  document.cookie = "Token=; path=" + path + "; expires=Thu, 01 Jan 1970 00:00:00 GMT"
 }

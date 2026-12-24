@@ -12,6 +12,32 @@ being worked on), and say plainly what has *not* been verified yet.
 
 ---
 
+## Unreleased
+
+### Web UI logged out after about 10 seconds with "Session has expired"
+
+With web authentication on, the first log poll after a login ended the session.
+
+- **Cause: two `Token` cookies.** The server sets the cookie with `Path=/` (since `bae1577`), but the UI
+  stored each new token with `document.cookie` and no path, which on `/web/` means `Path=/web`. The browser
+  kept both, `getCookie` returned `undefined` for two matches, and the next request went out as
+  `/data/?Token=undefined`. Logging in again in the same browser could end in an error/reload loop.
+- **Fix** (`ts/network_ts.ts`, `ts/menu_ts.ts`): `setTokenCookie` writes to `Path=/` and removes a leftover
+  `/web` cookie, `getCookie` accepts duplicates, and Logout removes both.
+- **Overlapping requests** (`src/internal/authentication`): a token stopped working the moment it was
+  replaced, so a log poll and a click sent with the same token rejected one of the two and reloaded the
+  page. A replaced token now works for one more minute (`rotatedTokenGrace`); reusing it does not extend it.
+  The trade-off is that a leaked token is usable for up to a minute after it was replaced.
+- **`tokensLock`** guards the token map, which every web, websocket, API and tuner login wrote to without a
+  lock. Expired tokens are now removed; they used to stay in memory until a restart.
+- Verified in headless Chromium. 3.0.7: logged out at the first poll (10 s). Fixed build: still logged in
+  after 29 s idle, with one cookie. 30 overlapping poll+click pairs: 30 rejected with only the cookie fix,
+  0 with both. A leftover `/web` cookie is cleaned up at login, and Logout stays logged out.
+  `TestRotatedTokenSurvivesOverlappingRequest` fails without the grace period and
+  `TestTokensConcurrentAccess` fails without the lock. `vet`, `gofmt`, `go test ./...` and
+  `go test -race ./...` pass.
+- Not verified: Firefox and Safari, and access through a reverse proxy.
+
 ## 3.0.7 — released
 
 Version `3.0.7.0307` (`xteve.go`), tagged `v3.0.7`, release notes in `tools/release/notes-v3.0.7.md`. README

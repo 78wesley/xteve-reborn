@@ -734,7 +734,8 @@ class ShowContent extends Content {
 
       case "logout":
         location.reload()
-        document.cookie = "Token= ; expires = Thu, 01 Jan 1970 00:00:00 GMT"
+        removeTokenCookie("/web")
+        removeTokenCookie("/")
         break
 
       default:
