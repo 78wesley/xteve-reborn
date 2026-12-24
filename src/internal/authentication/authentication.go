@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"crypto/rand"
 	"crypto/sha256"
@@ -30,6 +31,16 @@ var databaseFile = "authentication.json"
 
 var data = make(map[string]interface{})
 var tokens = make(map[string]interface{})
+
+// tokensLock guards tokens: every web, websocket, API and tuner login reads
+// and writes it from its own request goroutine.
+var tokensLock sync.Mutex
+
+// rotatedTokenGrace is how long a token keeps working after it was replaced.
+// Each check hands out a new token, but the web UI can have two requests in
+// flight with the same one (the log poll and a click), and only learns the new
+// token when a response arrives. Without this the second one is logged out.
+const rotatedTokenGrace = time.Minute
 
 var initAuthentication = false
 
@@ -239,7 +250,9 @@ func UserAuthentication(username, password string) (token string, err error) {
 	for id, loginData := range users {
 		err = login(username, password, loginData.(map[string]interface{}))
 		if err == nil {
+			tokensLock.Lock()
 			token = setToken(id, "-")
+			tokensLock.Unlock()
 			return
 		}
 	}
@@ -254,6 +267,9 @@ func CheckTheValidityOfTheToken(token string) (newToken string, err error) {
 	if err != nil {
 		return
 	}
+
+	tokensLock.Lock()
+	defer tokensLock.Unlock()
 
 	err = createError(011)
 
@@ -283,6 +299,9 @@ func GetUserID(token string) (userID string, err error) {
 	if err != nil {
 		return
 	}
+
+	tokensLock.Lock()
+	defer tokensLock.Unlock()
 
 	err = createError(002)
 
@@ -571,8 +590,23 @@ func defaultsForNewUser(username, password string) map[string]interface{} {
 	return defaults
 }
 
+// setToken issues a new token and retires oldToken. Call with tokensLock held.
 func setToken(id, oldToken string) (newToken string) {
-	delete(tokens, oldToken)
+
+	var now = time.Now().Local()
+
+	// Only ever shortened, so reusing a retired token does not keep it alive.
+	if v, ok := tokens[oldToken].(map[string]interface{}); ok {
+		if graceEnd := now.Add(rotatedTokenGrace); v["expires"].(time.Time).After(graceEnd) {
+			v["expires"] = graceEnd
+		}
+	}
+
+	for token, v := range tokens {
+		if v.(map[string]interface{})["expires"].(time.Time).Before(now) {
+			delete(tokens, token)
+		}
+	}
 
 loopToken:
 	newToken = randomString(tokenLength)
@@ -582,7 +616,7 @@ loopToken:
 
 	var tmp = make(map[string]interface{})
 	tmp["id"] = id
-	tmp["expires"] = time.Now().Local().Add(time.Minute * time.Duration(tokenValidity))
+	tmp["expires"] = now.Add(time.Minute * time.Duration(tokenValidity))
 
 	tokens[newToken] = tmp
 

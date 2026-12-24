@@ -601,7 +601,8 @@ var ShowContent = /** @class */ (function (_super) {
                 break;
             case "logout":
                 location.reload();
-                document.cookie = "Token= ; expires = Thu, 01 Jan 1970 00:00:00 GMT";
+                removeTokenCookie("/web");
+                removeTokenCookie("/");
                 break;
             default:
                 console.log("Show content (menuKey):", menuKey);
